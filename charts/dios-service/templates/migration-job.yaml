@@ -1,0 +1,28 @@
+{{- if .Values.release.digest }}
+{{- range $name, $command := dict "migration" .Values.migration "smoke" .Values.smoke }}
+{{- if $command }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $.Release.Name }}-{{ $name }}
+  annotations:
+    argocd.argoproj.io/hook: {{ if eq $name "migration" }}Sync{{ else }}PostSync{{ end }}
+    argocd.argoproj.io/sync-wave: {{ if eq $name "migration" }}"-1"{{ else }}"1"{{ end }}
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  activeDeadlineSeconds: 300
+  backoffLimit: 1
+  template:
+    metadata:
+      labels: {app.kubernetes.io/instance: {{ $.Release.Name }}, app.kubernetes.io/component: {{ $name }}}
+    spec:
+      {{- include "dios.pod" $ | nindent 6 }}
+      restartPolicy: Never
+      containers:
+        - name: {{ $name }}
+          {{- include "dios.container" (dict "root" $ "name" $name) | nindent 10 }}
+          command: {{ toJson $command }}
+{{- end }}
+{{- end }}
+{{- end }}

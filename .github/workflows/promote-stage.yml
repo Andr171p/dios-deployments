@@ -1,0 +1,31 @@
+name: Reconcile Media Stage
+on:
+  schedule:
+    - cron: "4,14,24,34,44,54 * * * *"
+  workflow_dispatch:
+permissions: {contents: write}
+concurrency:
+  group: stage-promotion
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {ref: main}
+      - name: Prepare YAML validator
+        run: |
+          if ! /usr/bin/python3 -c 'import yaml'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y python3-yaml
+          fi
+          mkdir -p "$RUNNER_TEMP/cd-python"
+          ln -s /usr/bin/python3 "$RUNNER_TEMP/cd-python/python3"
+          echo "$RUNNER_TEMP/cd-python" >> "$GITHUB_PATH"
+      - run: bash scripts/install-helm.sh
+      - run: bash scripts/reconcile-stage.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

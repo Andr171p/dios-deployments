@@ -1,0 +1,47 @@
+{{- if .Values.release.digest }}
+{{- range $name, $workload := .Values.workloads }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-{{ $name }}
+spec:
+  replicas: {{ $workload.replicas }}
+  progressDeadlineSeconds: 600
+  revisionHistoryLimit: 2
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ $.Release.Name }}, app.kubernetes.io/component: {{ $name }}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/instance: {{ $.Release.Name }}, app.kubernetes.io/component: {{ $name }}}
+      annotations:
+        config-checksum: {{ toJson $.Values.config | sha256sum }}
+    spec:
+      {{- include "dios.pod" $ | nindent 6 }}
+      containers:
+        - name: {{ $name }}
+          {{- include "dios.container" (dict "root" $ "name" $name "resources" $workload.resources) | nindent 10 }}
+          {{- with $workload.command }}
+          command: {{ toJson . }}
+          {{- end }}
+          {{- if eq $name $.Values.http.workload }}
+          ports: [{name: http, containerPort: {{ $.Values.http.port }}}]
+          {{- with $workload.probes }}
+          startupProbe:
+            httpGet: {path: {{ .startup }}, port: http}
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: {path: {{ .ready }}, port: http}
+            timeoutSeconds: 8
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: {{ .live }}, port: http}
+            timeoutSeconds: 3
+            periodSeconds: 15
+          {{- end }}
+          {{- end }}
+{{- end }}
+{{- end }}

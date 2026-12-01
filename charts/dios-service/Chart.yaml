@@ -1,0 +1,5 @@
+apiVersion: v2
+name: dios-service
+description: Stateless DIOS workloads with an ordered migration and readiness check
+type: application
+version: 0.1.0

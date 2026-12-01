@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: media-demo, namespace: argocd}
+spec:
+  project: dios-demo
+  destination: {server: https://kubernetes.default.svc, namespace: dios-demo}
+  sources:
+    - repoURL: https://github.com/Andr171p/dios-deployments.git
+      targetRevision: main
+      path: charts/dios-service
+      helm:
+        releaseName: media
+        valueFiles:
+          - $values/environments/media.yml
+          - $values/environments/demo/media.yml
+          - $values/environments/demo/release.json
+    - repoURL: https://github.com/Andr171p/dios-deployments.git
+      targetRevision: main
+      ref: values
+      path: environments/demo/secrets
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    retry:
+      limit: 3
+      backoff: {duration: 15s, factor: 2, maxDuration: 2m}
