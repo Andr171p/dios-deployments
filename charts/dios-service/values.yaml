@@ -30,6 +30,8 @@ defaults:
       memory: 128Mi
       ephemeral-storage: 64Mi
     limits:
+      # ResourceQuota in dios-stage/dios-demo requires limits.cpu on every container.
+      cpu: "1"
       memory: 512Mi
       ephemeral-storage: 1Gi
   podIdentity:
