@@ -1,0 +1,58 @@
+{{- if and (include "dios-service.hasDigest" .) .Values.smokeTests.enabled }}
+{{- $command := required "smokeTests.command is required when smokeTests.enabled" .Values.smokeTests.command -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-smoke" (include "dios-service.name" .) }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "dios-service.labels" . | nindent 4 }}
+    app.kubernetes.io/component: smoke
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: {{ .Values.smokeTests.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.smokeTests.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "dios-service.componentLabels" (dict "root" . "component" "smoke") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "dios-service.name" . }}
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 30
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      securityContext:
+        {{- include "dios-service.podSecurityContext" . | nindent 8 }}
+      {{- include "dios-service.imagePullSecrets" . | nindent 6 }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
+      containers:
+        - name: smoke
+          image: {{ include "dios-service.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            {{- toYaml $command | nindent 12 }}
+          securityContext:
+            {{- include "dios-service.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          {{- include "dios-service.envFrom" (dict "root" . "secrets" list) | nindent 10 }}
+          env:
+            {{- include "dios-service.releaseEnv" . | nindent 12 }}
+            - name: OTEL_SERVICE_NAME
+              value: {{ printf "%s-smoke" (include "dios-service.name" .) | quote }}
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+{{- end }}

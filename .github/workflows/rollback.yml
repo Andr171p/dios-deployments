@@ -1,0 +1,72 @@
+name: Rollback Stage
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Service directory name under environments/
+        required: true
+        type: string
+        default: media
+      digest:
+        description: Previous image digest (sha256:...)
+        required: true
+        type: string
+      commit:
+        description: Source commit SHA for the rollback target
+        required: true
+        type: string
+      pause_automatic:
+        description: Pause automatic Stage promotion after rollback
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  rollback:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+
+      - name: Write rollback release descriptor
+        env:
+          SERVICE: ${{ inputs.service }}
+          DIGEST: ${{ inputs.digest }}
+          COMMIT: ${{ inputs.commit }}
+          PAUSE: ${{ inputs.pause_automatic }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release="environments/stage/${SERVICE}/release.yaml"
+          test -f "$release"
+          cat > "$release" <<EOF
+          image:
+            digest: "${DIGEST}"
+          release:
+            version: ""
+            commit: "${COMMIT}"
+            ciRunId: "rollback"
+            ciRunAttempt: "1"
+          EOF
+          if [[ "$PAUSE" == "true" ]]; then
+            printf 'automatic: false\n' > environments/stage/promotion.yaml
+          fi
+          git config user.name "dios-deployment-bot"
+          git config user.email "dios-deployment-bot@users.noreply.github.com"
+          branch="rollback/stage-${SERVICE}-$(echo "$DIGEST" | cut -c8-19)"
+          git checkout -b "$branch"
+          git add "$release" environments/stage/promotion.yaml
+          git commit -m "rollback(stage/${SERVICE}): ${DIGEST}"
+          git push -u origin "$branch"
+          gh pr create \
+            --title "rollback(stage/${SERVICE}): ${DIGEST}" \
+            --body "Manual Stage rollback. Automatic promotion paused=${PAUSE}." \
+            --base main \
+            --head "$branch"

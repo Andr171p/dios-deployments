@@ -1,0 +1,15 @@
+{{- if include "dios-service.hasDigest" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "dios-service.name" . }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "dios-service.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+data:
+  {{- range $key, $value := .Values.config }}
+  {{ $key }}: {{ $value | toString | quote }}
+  {{- end }}
+{{- end }}

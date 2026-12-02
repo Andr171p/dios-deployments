@@ -1,0 +1,23 @@
+{{- if and (include "dios-service.hasDigest" .) .Values.monitoring.enabled }}
+{{- range $name, $service := .Values.services }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ printf "%s-%s" (include "dios-service.name" $) $name }}
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- include "dios-service.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  selector:
+    matchLabels:
+      {{- include "dios-service.componentLabels" (dict "root" $ "component" $service.workload) | nindent 6 }}
+  podMetricsEndpoints:
+    - port: {{ $.Values.monitoring.portName | quote }}
+      path: {{ $.Values.monitoring.path | quote }}
+      interval: {{ $.Values.monitoring.interval | quote }}
+{{- end }}
+{{- end }}

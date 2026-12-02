@@ -1,8 +1,0 @@
-{{- if and .Values.release.digest (hasKey .Values.workloads .Values.http.workload) }}
-apiVersion: v1
-kind: Service
-metadata: {name: {{ .Release.Name }}}
-spec:
-  selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: {{ .Values.http.workload }}}
-  ports: [{name: http, port: {{ .Values.http.port }}, targetPort: http}]
-{{- end }}

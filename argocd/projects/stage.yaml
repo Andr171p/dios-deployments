@@ -1,0 +1,38 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: dios-stage
+  namespace: argocd
+  labels:
+    dios.io/environment: stage
+spec:
+  description: Stage applications managed by dios-deployments
+  sourceRepos:
+    - https://github.com/Andr171p/dios-deployments.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: dios-stage
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: ServiceAccount
+    - group: ""
+      kind: Secret
+    - group: apps
+      kind: Deployment
+    - group: batch
+      kind: Job
+    - group: networking.k8s.io
+      kind: Ingress
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+    - group: bitnami.com
+      kind: SealedSecret
+    - group: monitoring.coreos.com
+      kind: PodMonitor
+  orphanedResources:
+    warn: true

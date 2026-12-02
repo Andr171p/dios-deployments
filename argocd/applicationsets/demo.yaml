@@ -1,0 +1,51 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: dios-demo
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error
+  generators:
+    - git:
+        repoURL: https://github.com/Andr171p/dios-deployments.git
+        revision: main
+        directories:
+          - path: environments/demo/*
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
+  template:
+    metadata:
+      name: 'demo-{{ .path.basename }}'
+      labels:
+        dios.io/environment: demo
+        dios.io/service: '{{ .path.basename }}'
+    spec:
+      project: dios-demo
+      source:
+        repoURL: https://github.com/Andr171p/dios-deployments.git
+        targetRevision: main
+        path: charts/dios-service
+        helm:
+          releaseName: '{{ .path.basename }}'
+          valueFiles:
+            - '../../{{ .path.path }}/values.yaml'
+            - '../../{{ .path.path }}/release.yaml'
+            - '../../{{ .path.path }}/secrets.yaml'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: dios-demo
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - FailOnSharedResource=true
+        retry:
+          limit: 3
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 2m

@@ -1,0 +1,2 @@
+# Automatic Stage promotion from artifact-published events.
+automatic: true

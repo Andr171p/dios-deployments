@@ -1,0 +1,57 @@
+{{- if and (include "dios-service.hasDigest" .) .Values.migrations.enabled }}
+{{- $command := required "migrations.command is required when migrations.enabled" .Values.migrations.command -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-migrate" (include "dios-service.name" .) }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "dios-service.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: {{ .Values.migrations.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "dios-service.componentLabels" (dict "root" . "component" "migrate") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include "dios-service.configChecksum" . | quote }}
+        checksum/secrets: {{ include "dios-service.secretsChecksum" . | quote }}
+    spec:
+      serviceAccountName: {{ include "dios-service.name" . }}
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 30
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      securityContext:
+        {{- include "dios-service.podSecurityContext" . | nindent 8 }}
+      {{- include "dios-service.imagePullSecrets" . | nindent 6 }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+      containers:
+        - name: migrate
+          image: {{ include "dios-service.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            {{- toYaml $command | nindent 12 }}
+          securityContext:
+            {{- include "dios-service.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          {{- include "dios-service.envFrom" (dict "root" . "secrets" (.Values.migrations.secrets | default list)) | nindent 10 }}
+          env:
+            {{- include "dios-service.releaseEnv" . | nindent 12 }}
+            - name: OTEL_SERVICE_NAME
+              value: {{ printf "%s-migrate" (include "dios-service.name" .) | quote }}
+          resources:
+            {{- include "dios-service.resources" (dict "root" . "resources" dict) | nindent 12 }}
+{{- end }}

@@ -1,41 +1,100 @@
-{{- define "dios.pod" -}}
-serviceAccountName: {{ .Release.Name }}
-automountServiceAccountToken: false
-terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
-nodeSelector:
-  kubernetes.io/arch: amd64
-securityContext:
-  runAsNonRoot: true
-  runAsUser: {{ .Values.podIdentity.uid }}
-  runAsGroup: {{ .Values.podIdentity.gid }}
-  seccompProfile: {type: RuntimeDefault}
+{{- define "dios-service.name" -}}
+{{- default .Release.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "dios-service.labels" -}}
+app.kubernetes.io/name: {{ include "dios-service.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
+{{- with .Values.release.version }}
+app.kubernetes.io/version: {{ . | quote }}
+{{- end }}
+{{- end -}}
+
+{{- define "dios-service.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "dios-service.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
+{{- define "dios-service.componentLabels" -}}
+{{ include "dios-service.selectorLabels" .root }}
+app.kubernetes.io/component: {{ .component }}
+{{- end -}}
+
+{{- define "dios-service.image" -}}
+{{- $repo := required "image.repository is required" .Values.image.repository -}}
+{{- $digest := required "image.digest is required" .Values.image.digest -}}
+{{- printf "%s@%s" $repo $digest -}}
+{{- end -}}
+
+{{- define "dios-service.hasDigest" -}}
+{{- if and .Values.image.digest (ne .Values.image.digest "") -}}true{{- end -}}
+{{- end -}}
+
+{{- define "dios-service.configChecksum" -}}
+{{- .Values.config | toJson | sha256sum -}}
+{{- end -}}
+
+{{- define "dios-service.secretsChecksum" -}}
+{{- .Values.sealedSecrets | toJson | sha256sum -}}
+{{- end -}}
+
+{{- define "dios-service.podSecurityContext" -}}
+{{- $identity := .Values.defaults.podIdentity -}}
+runAsNonRoot: true
+runAsUser: {{ $identity.uid }}
+runAsGroup: {{ $identity.gid }}
+fsGroup: {{ $identity.gid }}
+seccompProfile:
+  type: RuntimeDefault
+{{- end -}}
+
+{{- define "dios-service.containerSecurityContext" -}}
+allowPrivilegeEscalation: false
+readOnlyRootFilesystem: true
+capabilities:
+  drop:
+    - ALL
+{{- end -}}
+
+{{- define "dios-service.imagePullSecrets" -}}
 {{- with .Values.imagePullSecrets }}
 imagePullSecrets:
 {{- range . }}
-  - name: {{ . | quote }}
+  - name: {{ .name | quote }}
 {{- end }}
 {{- end }}
-volumes:
-  - name: tmp
-    emptyDir: {sizeLimit: 512Mi}
-{{- end }}
+{{- end -}}
 
-{{- define "dios.container" -}}
-image: {{ printf "%s@%s" (required "repository required" .root.Values.repository) .root.Values.release.digest | quote }}
-imagePullPolicy: IfNotPresent
-securityContext:
-  readOnlyRootFilesystem: true
-  allowPrivilegeEscalation: false
-  capabilities: {drop: ["ALL"]}
-volumeMounts:
-  - {name: tmp, mountPath: /tmp}
+{{- define "dios-service.releaseEnv" -}}
+- name: APP_VERSION
+  value: {{ .Values.release.version | default "" | quote }}
+- name: APP_COMMIT
+  value: {{ .Values.release.commit | default "" | quote }}
+- name: OTEL_SERVICE_VERSION
+  value: {{ .Values.release.version | default "" | quote }}
+{{- end -}}
+
+{{- define "dios-service.envFrom" -}}
+{{- $root := .root -}}
+{{- $secrets := .secrets | default list -}}
 envFrom:
-  - configMapRef: {name: {{ .root.Release.Name }}}
-{{- range .root.Values.existingSecrets }}
-  - secretRef: {name: {{ . | quote }}}
+  - configMapRef:
+      name: {{ include "dios-service.name" $root }}
+{{- range $secrets }}
+  - secretRef:
+      name: {{ . | quote }}
 {{- end }}
-env:
-  - name: OTEL_SERVICE_NAME
-    value: {{ printf "%s-%s" .root.Release.Name .name | quote }}
-resources: {{ toYaml (.resources | default .root.Values.resources) | nindent 2 }}
-{{- end }}
+{{- end -}}
+
+{{- define "dios-service.resources" -}}
+{{- $defaults := .root.Values.defaults.resources -}}
+{{- $override := .resources | default dict -}}
+{{- $requests := mergeOverwrite (deepCopy $defaults.requests) ($override.requests | default dict) -}}
+{{- $limits := mergeOverwrite (deepCopy $defaults.limits) ($override.limits | default dict) -}}
+requests:
+{{- toYaml $requests | nindent 2 }}
+limits:
+{{- toYaml $limits | nindent 2 }}
+{{- end -}}

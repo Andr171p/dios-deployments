@@ -1,13 +1,49 @@
-# Контракт приложения
+# Deployment contract
 
-Chart charts/dios-service принимает список workloads, один HTTP Service и необязательные migration и smoke команды. Kubernetes запускает все процессы из одного digest. Временный каталог доступен в /tmp, корневая файловая система read-only, токен ServiceAccount в pod не монтируется. Для Media образ запускается от UID 10001, платформа linux/amd64.
+## Three files per service
 
-- API использует CMD из Dockerfile и порт 8000, DDF предоставляет /health/live, /health/startup, /health/ready.
-- Worker запускает python -m src.bootstrap.workers, outbox запускает python -m src.bootstrap.outbox. Workers читают фиксированные очереди Media, поэтому каждому окружению нужен свой Temporal namespace.
-- Миграция выполняет alembic upgrade head. Версии схемы при rolling update должны поддерживать одновременно старый и новый код. Несовместимые миграции разбивайте на расширение схемы и последующее удаление старых полей.
-- Окружение получает media-runtime из своего namespace. Данные API, worker и миграции должны указывать на одну и ту же базу этого окружения. При ротации добавьте или измените config.RUNTIME_CONFIG_REVISION в values окружения, чтобы перезапустить процессы с новыми переменными.
-- JSON-логи идут в stdout. Для существующего OTLP HTTP-приёмника задайте config.OBSERVABILITY_ENABLED строкой "true" и config.OTEL_EXPORTER_OTLP_ENDPOINT. Имя процесса устанавливается chart отдельно для API, worker, outbox и Jobs.
+| File | Owner | Purpose |
+| --- | --- | --- |
+| `values.yaml` | humans | Workloads, config, ingress, migrations, probes |
+| `release.yaml` | promotion bot | Image digest + CI identity |
+| `secrets.yaml` | humans via `seal.py` | Sealed Secrets encryptedData only |
 
-Chart рассчитан на применение через Argo CD. Порядок Alembic и smoke задают Argo hooks. helm template и helm lint подходят для локальной проверки.
+Promotion may change only `release.yaml`.
 
-Demo до первой приёмки имеет пустой digest и не запускает процессы Media. Для нового сервиса сначала определите entrypoints, probes, лимиты, зависимости и контракт миграций, затем добавляйте отдельный набор values, AppProject/Application и правила проверки кандидата.
+## Chart API (`charts/dios-service`)
+
+- One Helm release == one product in one environment.
+- All workloads share one image digest.
+- ConfigMap is built from `config`.
+- SealedSecrets are rendered from `sealedSecrets.<name>.encryptedData` with **strict** scope and literal Secret names.
+- Deployments restart on `checksum/config` and `checksum/secrets` annotation changes.
+- Migration Job uses Argo `Sync` hook, wave `-1`, `BeforeHookCreation,HookSucceeded`.
+- Smoke Job uses `PostSync` hook.
+
+## Media environment variables
+
+Non-secret values go to ConfigMap. Credentials go to sealed secrets.
+
+Runtime / storage secrets typically include:
+
+- `POSTGRES_USERNAME`, `POSTGRES_PASSWORD`
+- `S3_ACCESS_KEY`, `S3_SECRET_KEY`
+- optional IAM / CDN secrets when required by the product
+
+Migrator uses a dedicated secret (`media-migration-secrets`) with migrator DB credentials.
+
+Use product names from `.env.example` (`POSTGRES_DB`, `POSTGRES_USERNAME`, `S3_*`), not the infra ConfigMap aliases (`POSTGRES_DATABASE`, `OBJECT_STORAGE_*`).
+
+Media Temporal workers that talk to ClamAV must set pod label `dios.internal/role: media-ingestion-worker` so the scanner NetworkPolicy in `dios-infra` allows ingress from `dios-stage` / `dios-demo`.
+
+## Validation
+
+`scripts/validate.py` enforces:
+
+- required three files
+- registry image repository match
+- digest/commit formats
+- no secret-like keys in `config`
+- secret references exist in `secrets.yaml`
+- service/ingress graph integrity
+- `helm lint` + `helm template` for every registered app

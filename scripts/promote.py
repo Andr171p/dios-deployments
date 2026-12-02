@@ -1,96 +1,235 @@
-"""Reconcile Stage to the successful Media main build using public, read-only APIs."""
-import hashlib
+"""Promote a verified GHCR digest into environments/stage/<service>/release.yaml."""
+
+from __future__ import annotations
+
+import argparse
 import json
 import os
 import re
-import sys
+import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, cast
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-STAGE = ROOT / "environments/stage"
-SOURCE = "Andr171p/dio.media.srv"
-PACKAGE = SOURCE.lower()
-API = f"https://api.github.com/repos/{SOURCE}"
-REGISTRY = f"https://ghcr.io/v2/{PACKAGE}"
-MANIFEST = "application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json"
+SERVICES_FILE = ROOT / "services.yaml"
+STAGE_PROMOTION = ROOT / "environments" / "stage" / "promotion.yaml"
+DIGEST_RE = re.compile(r"^sha256:[a-f0-9]{64}$")
+COMMIT_RE = re.compile(r"^[a-f0-9]{40}$")
+MANIFEST_ACCEPT = (
+    "application/vnd.docker.distribution.manifest.v2+json, "
+    "application/vnd.oci.image.manifest.v1+json, "
+    "application/vnd.oci.image.index.v1+json"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactPublished:
+    service: str
+    repository: str
+    digest: str
+    source_commit: str
+    ci_run_id: int
+    ci_run_attempt: int
+    version: str = ""
 
 
 class RegistryRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
         redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if redirected and urllib.parse.urlsplit(req.full_url).netloc != urllib.parse.urlsplit(newurl).netloc:
+        if redirected is None:
+            return None
+        old_host = urllib.parse.urlsplit(req.full_url).netloc
+        new_host = urllib.parse.urlsplit(newurl).netloc
+        if old_host != new_host:
             redirected.remove_header("Authorization")
         return redirected
 
 
-def request(url, headers):
-    req = urllib.request.Request(url, headers={"User-Agent": "DIOS-promotion", **headers})
-    with urllib.request.build_opener(RegistryRedirect()).open(req, timeout=30) as response:
-        return response.read()
+def request(url: str, headers: dict[str, str]) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "dios-deployments-promote", **headers})
+    with urllib.request.build_opener(RegistryRedirect()).open(req, timeout=45) as response:
+        return cast(bytes, response.read())
 
 
-def github(path):
-    token = os.environ.get("GH_TOKEN")
-    return json.loads(request(API + path, {"Authorization": f"Bearer {token}"} if token else {}))
+def github_api(path: str) -> dict[str, Any]:
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    payload = json.loads(request(f"https://api.github.com{path}", headers))
+    return cast(dict[str, Any], payload)
 
 
-def registry_digest(commit, run_id, attempt):
-    scope = urllib.parse.urlencode({"service": "ghcr.io", "scope": f"repository:{PACKAGE}:pull"})
+def load_registry() -> dict[str, Any]:
+    data = yaml.safe_load(SERVICES_FILE.read_text(encoding="utf-8"))
+    return cast(dict[str, Any], data["services"])
+
+
+def promotion_enabled() -> bool:
+    if not STAGE_PROMOTION.exists():
+        return True
+    data = yaml.safe_load(STAGE_PROMOTION.read_text(encoding="utf-8")) or {}
+    return bool(data.get("automatic", True))
+
+
+def parse_payload(raw: str) -> ArtifactPublished:
+    payload = json.loads(raw)
+    if payload.get("schema_version", 1) != 1:
+        raise SystemExit(f"Unsupported schema_version: {payload.get('schema_version')}")
+    digest = str(payload["digest"])
+    commit = str(payload["source_commit"])
+    if not DIGEST_RE.fullmatch(digest):
+        raise SystemExit("Invalid digest")
+    if not COMMIT_RE.fullmatch(commit):
+        raise SystemExit("Invalid source_commit")
+    return ArtifactPublished(
+        service=str(payload["service"]),
+        repository=str(payload["repository"]),
+        digest=digest,
+        source_commit=commit,
+        ci_run_id=int(payload["ci_run_id"]),
+        ci_run_attempt=int(payload["ci_run_attempt"]),
+        version=str(payload.get("version") or ""),
+    )
+
+
+def wait_for_workflow_success(artifact: ArtifactPublished) -> None:
+    path = f"/repos/{artifact.repository}/actions/runs/{artifact.ci_run_id}"
+    run = github_api(path)
+    if run.get("head_sha") != artifact.source_commit:
+        raise SystemExit("CI run head_sha does not match source_commit")
+    if run.get("status") != "completed" or run.get("conclusion") != "success":
+        status = run.get("status")
+        conclusion = run.get("conclusion")
+        raise SystemExit(f"CI run not successful yet: status={status} conclusion={conclusion}")
+
+
+def verify_digest(artifact: ArtifactPublished, image_repository: str) -> None:
+    if not image_repository.startswith("ghcr.io/"):
+        raise SystemExit(f"Unsupported registry for {image_repository}")
+    package = image_repository.removeprefix("ghcr.io/")
+    scope = urllib.parse.urlencode({"service": "ghcr.io", "scope": f"repository:{package}:pull"})
     token = json.loads(request(f"https://ghcr.io/token?{scope}", {}))["token"]
-    headers = {"Authorization": f"Bearer {token}"}
-    tag = f"candidate-{commit}-{run_id}-{attempt}"
-    manifest = request(f"{REGISTRY}/manifests/{tag}", {**headers, "Accept": MANIFEST})
-    config = json.loads(manifest)["config"]["digest"]
-    if not re.fullmatch(r"sha256:[0-9a-f]{64}", config):
-        raise ValueError("Invalid image config descriptor")
-    blob = request(f"{REGISTRY}/blobs/{config}", headers)
-    if "sha256:" + hashlib.sha256(blob).hexdigest() != config:
-        raise ValueError("Image config checksum mismatch")
+    headers = {"Authorization": f"Bearer {token}", "Accept": MANIFEST_ACCEPT}
+    try:
+        manifest = request(f"https://ghcr.io/v2/{package}/manifests/{artifact.digest}", headers)
+    except urllib.error.HTTPError as exc:
+        raise SystemExit(f"Digest not found in GHCR: {exc}") from exc
+
+    body = json.loads(manifest)
+    if body.get("mediaType", "").endswith("index.v1+json") or "manifests" in body:
+        return
+
+    config_digest = body.get("config", {}).get("digest")
+    if not config_digest:
+        return
+    auth = {"Authorization": f"Bearer {token}"}
+    blob = request(f"https://ghcr.io/v2/{package}/blobs/{config_digest}", auth)
     image = json.loads(blob)
-    labels = image["config"]["Labels"]
-    if (image["os"], image["architecture"], labels["org.opencontainers.image.revision"],
-        labels["org.opencontainers.image.source"].lower()) != (
-        "linux", "amd64", commit, f"https://github.com/{PACKAGE}"
-    ):
-        raise ValueError("Image labels or platform do not match the successful CI run")
-    return "sha256:" + hashlib.sha256(manifest).hexdigest()
+    labels = (image.get("config") or {}).get("Labels") or {}
+    revision = labels.get("org.opencontainers.image.revision")
+    source = (labels.get("org.opencontainers.image.source") or "").lower()
+    expected_source = f"https://github.com/{artifact.repository}".lower()
+    if revision and revision != artifact.source_commit:
+        raise SystemExit("Image revision label does not match source_commit")
+    if source and source != expected_source:
+        raise SystemExit("Image source label does not match repository")
+    if image.get("architecture") not in {None, "amd64"}:
+        raise SystemExit("Image architecture must be amd64")
 
 
-def candidate():
-    commit = github("/git/ref/heads/main")["object"]["sha"]
-    if not re.fullmatch("[a-f0-9]{40}", commit):
-        raise ValueError("Invalid source revision")
-    runs = github(f"/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha={commit}&per_page=1")
-    if not runs["workflow_runs"]:
-        return None
-    run = runs["workflow_runs"][0]
-    if (run["head_sha"], run["head_branch"], run["event"], run["conclusion"],
-        run["head_repository"]["full_name"].lower()) != (commit, "main", "push", "success", PACKAGE):
-        return None
-    return {"digest": registry_digest(commit, run["id"], run["run_attempt"]),
-            "commit": commit, "run": run["id"], "attempt": run["run_attempt"]}
+def read_release(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {}
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if not isinstance(data, dict):
+        raise SystemExit(f"Invalid release file: {path}")
+    return data
 
 
-def main():
-    if json.loads((STAGE / "promotion.json").read_text())["automatic"] is not True:
-        print("Stage promotion paused")
-        return
-    path = STAGE / "release.json"
-    old = json.loads(path.read_text())["release"]
-    new = candidate()
-    if not new or new == old:
-        print("No new successful candidate")
-        return
-    if (new["run"], new["attempt"]) <= (old.get("run", 0), old.get("attempt", 0)):
-        sys.exit("Refusing to overwrite Stage with a stale or retagged candidate")
-    if github("/git/ref/heads/main")["object"]["sha"] != new["commit"]:
-        print("Source advanced during verification, retry on next run")
-        return
-    path.write_text(json.dumps({"release": new}, indent=2) + "\n", encoding="utf-8")
-    print(f"Media {new['commit']} -> {new['digest']}")
+def write_release(path: Path, artifact: ArtifactPublished) -> None:
+    payload = {
+        "image": {"digest": artifact.digest},
+        "release": {
+            "version": artifact.version or "",
+            "commit": artifact.source_commit,
+            "ciRunId": str(artifact.ci_run_id),
+            "ciRunAttempt": str(artifact.ci_run_attempt),
+        },
+    }
+    tmp = path.with_suffix(".yaml.tmp")
+    tmp.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
+    tmp.replace(path)
+
+
+def promote(artifact: ArtifactPublished) -> str:
+    if not promotion_enabled():
+        return "Stage promotion paused"
+
+    registry = load_registry()
+    if artifact.service not in registry:
+        raise SystemExit(f"Unknown service: {artifact.service}")
+
+    service = registry[artifact.service]
+    if "stage" not in service.get("environments", []):
+        raise SystemExit(f"Service {artifact.service} is not registered for stage")
+    if artifact.repository.lower() != str(service["sourceRepository"]).lower():
+        raise SystemExit("source repository does not match service registry")
+
+    release_path = ROOT / "environments" / "stage" / artifact.service / "release.yaml"
+    if not release_path.exists():
+        raise SystemExit(f"Service is not onboarded: {release_path}")
+
+    current = read_release(release_path)
+    current_digest = (current.get("image") or {}).get("digest") or ""
+
+    def as_int(value: Any, default: int = 0) -> int:
+        try:
+            return int(value)
+        except TypeError, ValueError:
+            return default
+
+    current_run = as_int((current.get("release") or {}).get("ciRunId"))
+    current_attempt = as_int((current.get("release") or {}).get("ciRunAttempt"))
+
+    if current_digest == artifact.digest:
+        return "No-op: digest already desired"
+
+    if (artifact.ci_run_id, artifact.ci_run_attempt) < (current_run, current_attempt):
+        raise SystemExit("Refusing stale candidate")
+
+    wait_for_workflow_success(artifact)
+    verify_digest(artifact, str(service["imageRepository"]))
+    write_release(release_path, artifact)
+    return f"Promoted {artifact.service} -> {artifact.digest}"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--payload-file",
+        type=Path,
+        help="JSON file with artifact-published client_payload",
+    )
+    parser.add_argument("--payload", help="Inline JSON client_payload")
+    args = parser.parse_args(argv)
+
+    if args.payload_file:
+        raw = args.payload_file.read_text(encoding="utf-8")
+    elif args.payload:
+        raw = args.payload
+    elif os.environ.get("CLIENT_PAYLOAD"):
+        raw = os.environ["CLIENT_PAYLOAD"]
+    else:
+        raise SystemExit("Provide --payload, --payload-file, or CLIENT_PAYLOAD")
+
+    artifact = parse_payload(raw)
+    print(promote(artifact))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

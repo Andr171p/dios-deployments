@@ -1,17 +1,29 @@
-{{- if and .Values.release.digest .Values.http.host }}
+{{- if and (include "dios-service.hasDigest" .) .Values.ingress.enabled }}
+{{- $serviceName := required "ingress.service is required when ingress.enabled" .Values.ingress.service -}}
+{{- if not (hasKey .Values.services $serviceName) -}}
+{{- fail (printf "ingress.service references unknown service %q" $serviceName) -}}
+{{- end }}
+{{- $host := required "ingress.host is required when ingress.enabled" .Values.ingress.host -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
-metadata: {name: {{ .Release.Name }}}
+metadata:
+  name: {{ include "dios-service.name" . }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "dios-service.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
 spec:
-  ingressClassName: traefik
+  ingressClassName: {{ .Values.ingress.className | quote }}
   rules:
-    - host: {{ .Values.http.host | quote }}
+    - host: {{ $host | quote }}
       http:
         paths:
-          - path: /
-            pathType: Prefix
+          - path: {{ .Values.ingress.path | quote }}
+            pathType: {{ .Values.ingress.pathType }}
             backend:
               service:
-                name: {{ .Release.Name }}
-                port: {name: http}
+                name: {{ printf "%s-%s" (include "dios-service.name" .) $serviceName }}
+                port:
+                  name: http
 {{- end }}

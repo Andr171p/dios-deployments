@@ -1,0 +1,8 @@
+# Protect delivery contracts and GitOps bootstrap surfaces.
+* @Andr171p
+
+/argocd/ @Andr171p
+/charts/ @Andr171p
+/scripts/ @Andr171p
+/.github/ @Andr171p
+/services.yaml @Andr171p

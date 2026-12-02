@@ -1,0 +1,8 @@
+# Service registry used by promote/validate. Not consumed by Helm.
+services:
+  media:
+    sourceRepository: Andr171p/dio.media.srv
+    imageRepository: ghcr.io/andr171p/dio.media.srv
+    environments:
+      - stage
+      - demo

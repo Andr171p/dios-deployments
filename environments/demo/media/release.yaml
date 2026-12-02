@@ -1,0 +1,8 @@
+image:
+  digest: ""
+
+release:
+  version: ""
+  commit: ""
+  ciRunId: ""
+  ciRunAttempt: ""

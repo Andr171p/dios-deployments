@@ -1,18 +1,71 @@
-repository: ""
-release:
+image:
+  repository: ""
   digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets:
+  - name: ghcr-readonly
+
+release:
+  version: ""
+  commit: ""
+  ciRunId: ""
+  ciRunAttempt: ""
+
 config: {}
-existingSecrets: []
-imagePullSecrets: []
+
+sealedSecrets: {}
+
+defaults:
+  replicas: 1
+  terminationGracePeriodSeconds: 60
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+      ephemeral-storage: 64Mi
+    limits:
+      memory: 512Mi
+      ephemeral-storage: 1Gi
+  podIdentity:
+    uid: 10001
+    gid: 10001
+
 workloads: {}
-migration: []
-smoke: []
-http:
-  workload: api
-  port: 8000
+
+services: {}
+
+ingress:
+  enabled: false
+  className: traefik
+  service: ""
   host: ""
-resources:
-  requests: {cpu: 100m, memory: 128Mi, ephemeral-storage: 64Mi}
-  limits: {cpu: "1", memory: 512Mi, ephemeral-storage: 1Gi}
-terminationGracePeriodSeconds: 60
-podIdentity: {uid: 10001, gid: 10001}
+  path: /
+  pathType: Prefix
+
+migrations:
+  enabled: false
+  command: []
+  secrets: []
+  activeDeadlineSeconds: 300
+  backoffLimit: 2
+
+monitoring:
+  enabled: false
+  interval: 30s
+  path: /metrics
+  portName: http
+
+smokeTests:
+  enabled: false
+  command: []
+  activeDeadlineSeconds: 120
+  backoffLimit: 1
+
+networkPolicy:
+  enabled: false

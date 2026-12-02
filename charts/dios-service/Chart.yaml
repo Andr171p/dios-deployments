@@ -1,5 +1,6 @@
 apiVersion: v2
 name: dios-service
-description: Stateless DIOS workloads with an ordered migration and readiness check
+description: Universal DIOS application chart (workloads, migrations, sealed secrets)
 type: application
-version: 0.1.0
+version: 1.0.0
+appVersion: "1.0.0"

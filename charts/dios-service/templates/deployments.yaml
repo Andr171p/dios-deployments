@@ -1,0 +1,94 @@
+{{- if include "dios-service.hasDigest" . }}
+{{- range $name, $workload := .Values.workloads }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ printf "%s-%s" (include "dios-service.name" $) $name }}
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- include "dios-service.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  replicas: {{ $workload.replicas | default $.Values.defaults.replicas }}
+  progressDeadlineSeconds: 600
+  revisionHistoryLimit: 3
+  strategy:
+    {{- toYaml ($workload.strategy | default $.Values.defaults.strategy) | nindent 4 }}
+  selector:
+    matchLabels:
+      {{- include "dios-service.componentLabels" (dict "root" $ "component" $name) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "dios-service.componentLabels" (dict "root" $ "component" $name) | nindent 8 }}
+        {{- with $workload.labels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include "dios-service.configChecksum" $ | quote }}
+        checksum/secrets: {{ include "dios-service.secretsChecksum" $ | quote }}
+        {{- with $workload.annotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "dios-service.name" $ }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ $workload.terminationGracePeriodSeconds | default $.Values.defaults.terminationGracePeriodSeconds }}
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      securityContext:
+        {{- include "dios-service.podSecurityContext" $ | nindent 8 }}
+      {{- include "dios-service.imagePullSecrets" $ | nindent 6 }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi
+      containers:
+        - name: {{ $name }}
+          image: {{ include "dios-service.image" $ | quote }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          {{- with $workload.command }}
+          command:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $workload.args }}
+          args:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- include "dios-service.containerSecurityContext" $ | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          {{- include "dios-service.envFrom" (dict "root" $ "secrets" ($workload.secrets | default list)) | nindent 10 }}
+          env:
+            {{- include "dios-service.releaseEnv" $ | nindent 12 }}
+            - name: OTEL_SERVICE_NAME
+              value: {{ printf "%s-%s" (include "dios-service.name" $) $name | quote }}
+          resources:
+            {{- include "dios-service.resources" (dict "root" $ "resources" $workload.resources) | nindent 12 }}
+          {{- with $workload.port }}
+          ports:
+            - name: http
+              containerPort: {{ . }}
+              protocol: TCP
+          {{- end }}
+          {{- with $workload.probes }}
+          {{- with .startup }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .readiness }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .liveness }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- end }}
+{{- end }}
+{{- end }}

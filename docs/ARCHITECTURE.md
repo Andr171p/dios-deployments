@@ -1,19 +1,46 @@
-# Доставка Media во внутренний кластер
+# DIOS Deployments v1
 
-GitHub Actions в Media проверяет код, собирает и сканирует образ, затем публикует его в GHCR. В этом репозитории workflow Reconcile Media Stage каждые десять минут и по ручному запуску смотрит текущий HEAD main Media. Для успешного push-запуска ci.yml проверяются имя репозитория, тег candidate-SHA-RUN-ATTEMPT, хеш конфигурации образа, платформа linux/amd64 и OCI-метки исходников. Digest получается из байтов манифеста GHCR. При недоступности API или GHCR запись о релизе сохраняет предыдущее значение.
+Pull-based GitOps delivery for DIOS products. CI publishes immutable digests to GHCR; this repository owns Helm values, release identity, sealed secrets, and Argo CD discovery.
 
-Продвижение записывает только environments/stage/release.json в ветку release/media-stage. GitHub Actions может запаздывать с запуском по расписанию. Ручной workflow_dispatch ускоряет сверку. Для текущих публичных Media и GHCR отдельный GitHub App не требуется. При переводе Media в private понадобятся раздельные права чтения Actions/Contents исходного репозитория и пакета в GHCR, а также поддержка такой авторизации в promote.py.
+## Repository boundaries
 
-Stage ApplicationSet получает из этой ветки только запись релиза. Chart, список разрешённых ресурсов, зашифрованные настройки и конфигурацию окружений администратор рецензирует в main. Argo CD внутри кластера читает Git с правами read-only. Actions не получает сетевого доступа к стенду. Изменения AppProject и самого ApplicationSet применяются администратором через bootstrap Kustomize.
+| Repository | Responsibility |
+| --- | --- |
+| Product repos (`dio.media.srv`, …) | Source, Dockerfile, tests, Alembic, settings contract |
+| `dios-ci` | Quality gates, image publish, `artifact-published` dispatch |
+| `dios-infra` | Cluster, shared data plane, Sealed Secrets controller, namespaces, provisioning |
+| `dios-deployments` | Application Helm chart, env values, releases, sealed app secrets, ApplicationSets |
 
-| Окружение | Обновление Media | Данные |
-|---|---|---|
-| dios-stage | Последний успешный CI для текущего main | Постоянные QA-данные |
-| dios-demo | Проверенный на Stage digest через согласованный PR | Постоянные демонстрационные |
-| dios-test-ID | Git SHA + digest на один прогон E2E | Отдельная временная БД, бакеты и Temporal namespace |
-| dios-perf | По запросу в отдельном namespace | Выделенный тестовый набор |
-| dios-recovery-ID, dios-sandbox-ID | Восстановление копии или эксперимент | Изолированные зависимости с ограниченными правами |
+Each Kubernetes object has exactly one GitOps owner. PostgreSQL Cluster belongs to `dios-infra`; Media Deployments belong here.
 
-Каждый namespace получает ResourceQuota, restricted Pod Security и политику входящего трафика. Quota ограничивает потребление, но физические CPU, диск и память у одноузлового кластера общие. Запускайте тяжёлые тесты последовательно. Вход к API разрешён от Traefik и клиентов своего namespace. Исходящий доступ к Compose регулируется сетью сервера и отдельными учётными записями зависимостей.
+## Delivery flow
 
-Синхронизация создаёт SealedSecret (волна -3), ServiceAccount и ConfigMap (-2), затем запускает Alembic Job (-1). При успешной миграции обновляются Deployment API, worker и outbox. Проверка готовности API обращается к PostgreSQL и S3. После rollout PostSync Job вызывает health endpoints через Service. Для проверки IAM, CDN, антивируса и обработки событий перед Demo выполните бизнес-сценарий из runbook.
+```text
+merge to main (product)
+  -> dios-ci quality + publish
+  -> repository_dispatch artifact-published
+  -> promote-stage.yml updates environments/stage/<service>/release.yaml
+  -> Argo CD ApplicationSet reconciles charts/dios-service
+  -> Sync waves: config/secrets (-2) -> migrate (-1) -> workloads (0) -> smoke (+1)
+```
+
+Demo is a controlled copy of a Stage `release.yaml` via `promote-release.yml`. Rollback is a Git revert/PR that restores a previous digest and can pause automatic promotion.
+
+## Layout
+
+- `charts/dios-service` — universal application chart
+- `environments/<env>/<service>/{values,release,secrets}.yaml` — three-file contract
+- `argocd/` — AppProjects + ApplicationSets (bootstrapped once from `dios-infra`)
+- `certificates/internal.pem` — public sealing cert for the internal cluster
+- `scripts/` — `validate.py`, `seal.py`, `promote.py`
+
+## Media reference wiring
+
+Endpoints are copied from the infrastructure contract into `values.yaml` (no cross-repo imports):
+
+- Postgres: `postgres-shared-rw.platform-data.svc.cluster.local:5432` / DB `stage_media`
+- Temporal: `temporal-frontend.platform-workflows.svc.cluster.local:7233` / NS `stage-media`
+- ClamAV: `clamav.platform-security-stage.svc.cluster.local:3310`
+- OTLP HTTP: `http://alloy.observability.svc.cluster.local:4318`
+
+Media workloads match the product entrypoints: API (image CMD), `python -m src.bootstrap.workers`, `python -m src.bootstrap.outbox`.

@@ -1,0 +1,28 @@
+{{- if include "dios-service.hasDigest" . }}
+{{- range $name, $service := .Values.services }}
+{{- $workloadName := required (printf "services.%s.workload is required" $name) $service.workload -}}
+{{- if not (hasKey $.Values.workloads $workloadName) -}}
+{{- fail (printf "services.%s references unknown workload %q" $name $workloadName) -}}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ printf "%s-%s" (include "dios-service.name" $) $name }}
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- include "dios-service.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "dios-service.componentLabels" (dict "root" $ "component" $workloadName) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $service.port }}
+      targetPort: {{ $service.targetPort | default "http" }}
+      protocol: TCP
+{{- end }}
+{{- end }}

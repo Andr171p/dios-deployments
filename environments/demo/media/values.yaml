@@ -1,0 +1,121 @@
+image:
+  repository: ghcr.io/andr171p/dio.media.srv
+  pullPolicy: IfNotPresent
+
+imagePullSecrets:
+  - name: ghcr-readonly
+
+defaults:
+  podIdentity:
+    uid: 10001
+    gid: 10001
+
+config:
+  LOG_LEVEL: INFO
+  LOG_FORMAT: json
+
+  POSTGRES_HOST: postgres-shared-rw.platform-data.svc.cluster.local
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: demo_media
+
+  TEMPORAL_ADDRESS: temporal-frontend.platform-workflows.svc.cluster.local:7233
+  TEMPORAL_NAMESPACE: demo-media
+  TEMPORAL_MAX_CONCURRENT_ACTIVITIES: "2"
+  TEMPORAL_GRACEFUL_SHUTDOWN_TIMEOUT: PT30S
+
+  S3_ENDPOINT_URL: ""
+  S3_PUBLIC_ENDPOINT_URL: ""
+  S3_REGION: us-east-1
+  S3_BUCKET: demo-media
+  S3_ORIGINALS_BUCKET: demo-media
+  S3_RENDITIONS_BUCKET: demo-media
+
+  CLAMAV_HOST: clamav.platform-security-demo.svc.cluster.local
+  CLAMAV_PORT: "3310"
+
+  SRV_IAM_BASE_URL: http://iam.dios-demo.svc.cluster.local:8000
+
+  OBSERVABILITY_ENABLED: "true"
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy.observability.svc.cluster.local:4318
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+
+workloads:
+  api:
+    replicas: 1
+    port: 8000
+    secrets:
+      - media-runtime-secrets
+      - media-storage-secrets
+    probes:
+      startup:
+        httpGet:
+          path: /health/startup
+          port: http
+        periodSeconds: 2
+        failureThreshold: 30
+      readiness:
+        httpGet:
+          path: /health/ready
+          port: http
+        periodSeconds: 5
+        timeoutSeconds: 8
+      liveness:
+        httpGet:
+          path: /health/live
+          port: http
+        periodSeconds: 10
+        timeoutSeconds: 3
+
+  worker:
+    replicas: 1
+    command:
+      - python
+      - -m
+      - src.bootstrap.workers
+    labels:
+      dios.internal/role: media-ingestion-worker
+    secrets:
+      - media-runtime-secrets
+      - media-storage-secrets
+
+  outbox:
+    replicas: 1
+    command:
+      - python
+      - -m
+      - src.bootstrap.outbox
+    secrets:
+      - media-runtime-secrets
+
+services:
+  api:
+    workload: api
+    port: 8000
+
+ingress:
+  enabled: true
+  service: api
+  host: media.demo.dios.internal
+
+migrations:
+  enabled: true
+  command:
+    - alembic
+    - upgrade
+    - head
+  secrets:
+    - media-migration-secrets
+
+monitoring:
+  enabled: false
+
+smokeTests:
+  enabled: true
+  command:
+    - python
+    - -c
+    - |
+      import urllib.request
+      for path in ("live", "startup", "ready"):
+          with urllib.request.urlopen(f"http://media-api:8000/health/{path}", timeout=12) as res:
+              assert res.status == 200, (path, res.status)
