@@ -13,10 +13,15 @@ Example (node `10.1.50.109`):
 
 | URL | Env |
 | --- | --- |
-| http://media.stage.10.1.50.109.sslip.io/docs | Stage Media Swagger |
-| http://media.demo.10.1.50.109.sslip.io | Demo Media |
+| http://media.stage.10.1.50.109.sslip.io:30080/docs | Stage Media Swagger |
+| http://media.demo.10.1.50.109.sslip.io:30080 | Demo Media |
+| http://argocd.ops.10.1.50.109.sslip.io:30080 | Argo CD UI (`dios-infra`) |
 
-Ops panels (`argocd.ops.…`) are configured in `dios-infra`, not product charts.
+Ops panels (`argocd.ops.…`) live in `dios-infra`, not product charts.
+
+**Port `:30080`:** host Apache (`httpd`) currently owns `:80`, so Traefik ServiceLB
+stays `EXTERNAL-IP <pending>` and traffic uses the Traefik NodePort. Drop `:30080`
+from URLs only after `:80` is free and Traefik has an EXTERNAL-IP.
 
 ## Where to change the IP
 
