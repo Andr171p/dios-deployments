@@ -10,4 +10,6 @@
 6. Sync `dios-deployments-bootstrap` from `dios-infra` so AppProjects and ApplicationSets exist.
 7. Confirm Application `stage-media` appears and syncs.
 8. Fill `S3_ENDPOINT_URL` / public CDN URL in values once object storage is published.
-9. After merging `dios-ci` `promote-artifact.yml`, pin Media CI to that commit SHA and set `DEPLOYMENT_TOKEN`.
+9. Enable Media promote: pin
+   `Andr171p/dios-ci/.github/workflows/promote-artifact.yml@f1423d6fbfd28f0d7336c61efc930690afb8d2a8`
+   and set repository secret `DEPLOYMENT_TOKEN` (see `dio.media.srv` CI).
