@@ -106,6 +106,8 @@ workloads:
       - src.bootstrap.outbox
     secrets:
       - media-runtime-secrets
+      - media-storage-secrets
+
 
 services:
   api:
