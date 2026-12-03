@@ -49,6 +49,13 @@ ingress:
   host: ""
   path: /
   pathType: Prefix
+  annotations: {}
+  tls:
+    enabled: false
+    # Secret name for the TLS cert (cert-manager fills it when clusterIssuer is set).
+    secretName: ""
+    # e.g. dios-internal-ca on the internal cluster.
+    clusterIssuer: ""
 
 migrations:
   enabled: false

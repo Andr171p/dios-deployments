@@ -13,8 +13,20 @@ metadata:
     {{- include "dios-service.labels" . | nindent 4 }}
   annotations:
     argocd.argoproj.io/sync-wave: "0"
+    {{- if and .Values.ingress.tls .Values.ingress.tls.enabled .Values.ingress.tls.clusterIssuer }}
+    cert-manager.io/cluster-issuer: {{ .Values.ingress.tls.clusterIssuer | quote }}
+    {{- end }}
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
 spec:
   ingressClassName: {{ .Values.ingress.className | quote }}
+  {{- if and .Values.ingress.tls .Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ $host | quote }}
+      secretName: {{ .Values.ingress.tls.secretName | default (printf "%s-tls" (include "dios-service.name" .)) | quote }}
+  {{- end }}
   rules:
     - host: {{ $host | quote }}
       http:

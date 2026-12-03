@@ -98,6 +98,10 @@ ingress:
   enabled: true
   service: api
   host: media.demo.dios.internal
+  tls:
+    enabled: true
+    secretName: media-tls
+    clusterIssuer: dios-internal-ca
 
 migrations:
   enabled: true

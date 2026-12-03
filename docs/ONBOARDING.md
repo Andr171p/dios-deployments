@@ -10,6 +10,11 @@
 6. Sync `dios-deployments-bootstrap` from `dios-infra` so AppProjects and ApplicationSets exist.
 7. Confirm Application `stage-media` appears and syncs.
 8. Fill `S3_ENDPOINT_URL` / public CDN URL in values once object storage is published.
-9. Enable Media promote: pin
+9. Confirm Ingress TLS: `ingress.tls.clusterIssuer: dios-internal-ca` (Stage/Demo Media).
+   Trust the cluster CA and open
+   `https://media.stage.dios.internal:30443/docs` — see
+   `dios-infra` runbook `recovery/runbooks/internal-tls-trust.md`.
+10. **After TLS works**, enable Media promote: pin
    `Andr171p/dios-ci/.github/workflows/promote-artifact.yml@f1423d6fbfd28f0d7336c61efc930690afb8d2a8`
    and set repository secret `DEPLOYMENT_TOKEN` (see `dio.media.srv` CI).
+

@@ -185,6 +185,19 @@
         "pathType": {
           "type": "string",
           "enum": ["Exact", "Prefix", "ImplementationSpecific"]
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "tls": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "secretName": { "type": "string" },
+            "clusterIssuer": { "type": "string" }
+          }
         }
       }
     },
