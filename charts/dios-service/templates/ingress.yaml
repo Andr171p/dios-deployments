@@ -3,8 +3,7 @@
 {{- if not (hasKey .Values.services $serviceName) -}}
 {{- fail (printf "ingress.service references unknown service %q" $serviceName) -}}
 {{- end }}
-{{- $host := required "ingress.host is required when ingress.enabled" .Values.ingress.host -}}
-{{- $extraHosts := .Values.ingress.extraHosts | default list -}}
+{{- $host := include "dios-service.ingress.host" . -}}
 {{- $backendName := printf "%s-%s" (include "dios-service.name" .) $serviceName -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -17,6 +16,9 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"
     {{- if and .Values.ingress.tls .Values.ingress.tls.enabled .Values.ingress.tls.clusterIssuer }}
     cert-manager.io/cluster-issuer: {{ .Values.ingress.tls.clusterIssuer | quote }}
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    {{- else }}
+    traefik.ingress.kubernetes.io/router.entrypoints: web
     {{- end }}
     {{- with .Values.ingress.annotations }}
     {{- toYaml . | nindent 4 }}
@@ -40,16 +42,4 @@ spec:
                 name: {{ $backendName }}
                 port:
                   name: http
-    {{- range $extraHosts }}
-    - host: {{ . | quote }}
-      http:
-        paths:
-          - path: {{ $.Values.ingress.path | quote }}
-            pathType: {{ $.Values.ingress.pathType }}
-            backend:
-              service:
-                name: {{ $backendName }}
-                port:
-                  name: http
-    {{- end }}
 {{- end }}

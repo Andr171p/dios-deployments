@@ -97,12 +97,8 @@ services:
 ingress:
   enabled: true
   service: api
-  host: media.demo.dios.internal
-  # Do not put the node IP here while Stage already claims 10.1.50.109 on :30080.
-  tls:
-    enabled: true
-    secretName: media-tls
-    clusterIssuer: dios-internal-ca
+  subdomain: media
+  # Host → media.demo.10.1.50.109.sslip.io (from environments/demo/defaults.yaml)
 
 migrations:
   enabled: true

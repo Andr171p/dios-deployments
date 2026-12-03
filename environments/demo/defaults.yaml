@@ -1,0 +1,11 @@
+# Shared Demo defaults (merged first by ApplicationSet).
+global:
+  environment: demo
+  baseDomain: demo.10.1.50.109.sslip.io
+
+ingress:
+  className: traefik
+  tls:
+    enabled: false
+    clusterIssuer: dios-internal-ca
+    secretName: ""

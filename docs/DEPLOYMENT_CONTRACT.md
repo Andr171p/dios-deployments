@@ -8,6 +8,10 @@
 | `release.yaml` | promotion bot | Image digest + CI identity |
 | `secrets.yaml` | humans via `seal.py` | Sealed Secrets encryptedData only |
 
+Shared env settings live in `environments/<env>/defaults.yaml` (`global.baseDomain`,
+default Ingress TLS). ApplicationSets merge defaults before the three service files.
+Ingress hostname = `ingress.host` **or** `{ingress.subdomain}.{global.baseDomain}`.
+
 Promotion may change only `release.yaml`.
 
 ## Chart API (`charts/dios-service`)

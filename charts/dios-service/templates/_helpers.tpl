@@ -2,6 +2,20 @@
 {{- default .Release.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
+{{/*
+Public Ingress hostname.
+Precedence: ingress.host > ingress.subdomain + global.baseDomain > release name + baseDomain.
+*/}}
+{{- define "dios-service.ingress.host" -}}
+{{- if .Values.ingress.host -}}
+{{- .Values.ingress.host -}}
+{{- else -}}
+{{- $subdomain := default .Release.Name .Values.ingress.subdomain -}}
+{{- $baseDomain := required "global.baseDomain is required when ingress.host is empty (set environments/<env>/defaults.yaml)" .Values.global.baseDomain -}}
+{{- printf "%s.%s" $subdomain $baseDomain -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "dios-service.labels" -}}
 app.kubernetes.io/name: {{ include "dios-service.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}

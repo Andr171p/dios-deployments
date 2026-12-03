@@ -70,11 +70,21 @@ def require_files(service_dir: Path) -> None:
         raise ValidationError(f"{service_dir}: missing {', '.join(missing)}")
 
 
+def env_defaults_path(service_dir: Path) -> Path:
+    return service_dir.parent / "defaults.yaml"
+
+
 def merged_values(service_dir: Path) -> dict[str, Any]:
     chart_defaults = load_yaml(CHART / "values.yaml") or {}
     if not isinstance(chart_defaults, dict):
         raise ValidationError("charts/dios-service/values.yaml must be a mapping")
     merged: dict[str, Any] = dict(chart_defaults)
+    defaults_file = env_defaults_path(service_dir)
+    if defaults_file.exists():
+        data = load_yaml(defaults_file) or {}
+        if not isinstance(data, dict):
+            raise ValidationError(f"{defaults_file}: expected mapping")
+        merged = deep_merge(merged, data)
     for name in REQUIRED_FILES:
         data = load_yaml(service_dir / name) or {}
         if not isinstance(data, dict):
@@ -191,8 +201,15 @@ def validate_app(
                 f"{environment}/{service}: ingress.service references "
                 f"unknown service {ingress_service!r}"
             )
-        if not ingress.get("host"):
-            raise ValidationError(f"{environment}/{service}: ingress.host required")
+        host = (ingress.get("host") or "").strip()
+        subdomain = (ingress.get("subdomain") or "").strip()
+        base_domain = ((values.get("global") or {}).get("baseDomain") or "").strip()
+        if not host and not (subdomain and base_domain):
+            raise ValidationError(
+                f"{environment}/{service}: ingress requires host, or "
+                "ingress.subdomain plus global.baseDomain "
+                f"(set environments/{environment}/defaults.yaml)"
+            )
 
     return warnings
 
@@ -203,9 +220,18 @@ def run_helm(args: list[str]) -> None:
         raise ValidationError(completed.stderr or completed.stdout or "helm failed")
 
 
+def helm_value_args(service_dir: Path) -> list[str]:
+    args: list[str] = []
+    defaults_file = env_defaults_path(service_dir)
+    if defaults_file.exists():
+        args.extend(["-f", str(defaults_file)])
+    for name in REQUIRED_FILES:
+        args.extend(["-f", str(service_dir / name)])
+    return args
+
+
 def helm_checks(service_dir: Path, *, lint: bool, template: bool) -> None:
-    value_files = [service_dir / name for name in REQUIRED_FILES]
-    common = ["-f", str(value_files[0]), "-f", str(value_files[1]), "-f", str(value_files[2])]
+    common = helm_value_args(service_dir)
     if lint:
         run_helm(["helm", "lint", str(CHART), *common])
     if template:

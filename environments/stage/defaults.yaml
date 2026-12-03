@@ -1,0 +1,14 @@
+# Shared Stage defaults (merged first by ApplicationSet).
+# Change baseDomain here when the node IP or public DNS changes.
+global:
+  environment: stage
+  # Real internal VM IP. sslip.io resolves *.10.1.50.109.sslip.io → 10.1.50.109
+  baseDomain: stage.10.1.50.109.sslip.io
+
+ingress:
+  className: traefik
+  tls:
+    # HTTP first for LAN smoke; flip to true + dios-internal-ca when CA is trusted.
+    enabled: false
+    clusterIssuer: dios-internal-ca
+    secretName: ""

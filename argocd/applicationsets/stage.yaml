@@ -31,6 +31,7 @@ spec:
         helm:
           releaseName: '{{ .path.basename }}'
           valueFiles:
+            - ../../environments/stage/defaults.yaml
             - '../../{{ .path.path }}/values.yaml'
             - '../../{{ .path.path }}/release.yaml'
             - '../../{{ .path.path }}/secrets.yaml'

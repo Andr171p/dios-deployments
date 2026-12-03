@@ -7,7 +7,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 CHART = ROOT / "charts" / "dios-service"
-STAGE_MEDIA = ROOT / "environments" / "stage" / "media"
+STAGE = ROOT / "environments" / "stage"
+STAGE_MEDIA = STAGE / "media"
 
 
 def helm_template() -> list[dict]:
@@ -19,6 +20,8 @@ def helm_template() -> list[dict]:
             str(CHART),
             "--namespace",
             "dios-stage",
+            "-f",
+            str(STAGE / "defaults.yaml"),
             "-f",
             str(STAGE_MEDIA / "values.yaml"),
             "-f",
@@ -40,6 +43,14 @@ def test_stage_media_renders_expected_workloads() -> None:
     assert ("Deployment", "media-outbox") in resources
     assert ("Service", "media-api") in resources
     assert ("Ingress", "media") in resources
+    ingress = resources["Ingress", "media"]
+    assert ingress["spec"]["rules"][0]["host"] == "media.stage.10.1.50.109.sslip.io"
+    assert (
+        ingress["metadata"]["annotations"][
+            "traefik.ingress.kubernetes.io/router.entrypoints"
+        ]
+        == "web"
+    )
     assert ("Job", "media-migrate") in resources
     assert ("Job", "media-smoke") in resources
 

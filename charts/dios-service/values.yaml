@@ -6,6 +6,11 @@ image:
 imagePullSecrets:
   - name: ghcr-readonly
 
+# Set per environment via environments/<env>/defaults.yaml
+global:
+  environment: ""
+  baseDomain: ""
+
 release:
   version: ""
   commit: ""
@@ -46,17 +51,16 @@ ingress:
   enabled: false
   className: traefik
   service: ""
+  # Explicit FQDN wins over subdomain + global.baseDomain.
   host: ""
-  # Extra Host headers (e.g. node IP) for LAN access without DNS.
-  extraHosts: []
+  # Short name → {subdomain}.{global.baseDomain} (e.g. media.stage.10.1.50.109.sslip.io).
+  subdomain: ""
   path: /
   pathType: Prefix
   annotations: {}
   tls:
     enabled: false
-    # Secret name for the TLS cert (cert-manager fills it when clusterIssuer is set).
     secretName: ""
-    # e.g. dios-internal-ca on the internal cluster.
     clusterIssuer: ""
 
 migrations:

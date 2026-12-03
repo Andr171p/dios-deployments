@@ -173,6 +173,14 @@
         }
       }
     },
+    "global": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment": { "type": "string" },
+        "baseDomain": { "type": "string" }
+      }
+    },
     "ingress": {
       "type": "object",
       "additionalProperties": false,
@@ -181,10 +189,7 @@
         "className": { "type": "string" },
         "service": { "type": "string" },
         "host": { "type": "string" },
-        "extraHosts": {
-          "type": "array",
-          "items": { "type": "string", "minLength": 1 }
-        },
+        "subdomain": { "type": "string" },
         "path": { "type": "string" },
         "pathType": {
           "type": "string",

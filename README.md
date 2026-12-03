@@ -14,6 +14,7 @@ Media Stage lives in `environments/stage/media/` as three files: `values.yaml`, 
 ## Docs
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Internal addressing (sslip.io)](docs/ADDRESSING.md)
 - [Deployment contract](docs/DEPLOYMENT_CONTRACT.md)
 - [Service onboarding](docs/SERVICE_ONBOARDING.md)
 - [Secrets](docs/SECRETS_MANAGEMENT.md)

@@ -117,14 +117,8 @@ services:
 ingress:
   enabled: true
   service: api
-  host: media.stage.dios.internal
-  # LAN link without DNS/hosts: http://10.1.50.109:30080/docs
-  extraHosts:
-    - "10.1.50.109"
-  tls:
-    enabled: true
-    secretName: media-tls
-    clusterIssuer: dios-internal-ca
+  subdomain: media
+  # Host → media.stage.10.1.50.109.sslip.io (from environments/stage/defaults.yaml)
 
 migrations:
   enabled: true
