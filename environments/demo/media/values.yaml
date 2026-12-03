@@ -23,17 +23,18 @@ config:
   TEMPORAL_MAX_CONCURRENT_ACTIVITIES: "2"
   TEMPORAL_GRACEFUL_SHUTDOWN_TIMEOUT: PT30S
 
-  S3_ENDPOINT_URL: ""
-  S3_PUBLIC_ENDPOINT_URL: ""
-  S3_REGION: us-east-1
-  S3_BUCKET: demo-media
-  S3_ORIGINALS_BUCKET: demo-media
-  S3_RENDITIONS_BUCKET: demo-media
+  S3_ENDPOINT_URL: https://storage.yandexcloud.net
+  S3_PUBLIC_ENDPOINT_URL: https://storage.yandexcloud.net
+  S3_REGION: ru-central1
+  S3_BUCKET: dio-demo-data
+  S3_ORIGINALS_BUCKET: dio-demo-data
+  S3_RENDITIONS_BUCKET: dio-demo-data
 
   CLAMAV_HOST: clamav.platform-security-demo.svc.cluster.local
   CLAMAV_PORT: "3310"
 
-  SRV_IAM_BASE_URL: http://iam.dios-demo.svc.cluster.local:8000
+  SRV_IAM_BASE_URL: http://10.1.50.109:8001
+  SRV_IAM_TIMEOUT: "30"
 
   OBSERVABILITY_ENABLED: "true"
   OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy.observability.svc.cluster.local:4318

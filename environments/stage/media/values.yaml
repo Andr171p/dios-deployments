@@ -15,6 +15,7 @@ defaults:
       memory: 128Mi
       ephemeral-storage: 64Mi
     limits:
+      cpu: "1"
       memory: 512Mi
       ephemeral-storage: 1Gi
 
@@ -31,19 +32,20 @@ config:
   TEMPORAL_MAX_CONCURRENT_ACTIVITIES: "2"
   TEMPORAL_GRACEFUL_SHUTDOWN_TIMEOUT: PT30S
 
-  # S3 endpoint is filled once object-storage overlay publishes a stable URL.
-  S3_ENDPOINT_URL: ""
-  S3_PUBLIC_ENDPOINT_URL: ""
-  S3_REGION: us-east-1
-  S3_BUCKET: stage-media
-  S3_ORIGINALS_BUCKET: stage-media
-  S3_RENDITIONS_BUCKET: stage-media
+  # Yandex Object Storage (static keys go into media-storage-secrets).
+  S3_ENDPOINT_URL: https://storage.yandexcloud.net
+  S3_PUBLIC_ENDPOINT_URL: https://storage.yandexcloud.net
+  S3_REGION: ru-central1
+  S3_BUCKET: dio-stage-data
+  S3_ORIGINALS_BUCKET: dio-stage-data
+  S3_RENDITIONS_BUCKET: dio-stage-data
 
   CLAMAV_HOST: clamav.platform-security-stage.svc.cluster.local
   CLAMAV_PORT: "3310"
 
-  # Required by Media Settings; point at the Stage IAM HTTP API once published.
-  SRV_IAM_BASE_URL: http://iam.dios-stage.svc.cluster.local:8000
+  # External IAM on the internal network (shared for stage/demo training).
+  SRV_IAM_BASE_URL: http://10.1.50.109:8001
+  SRV_IAM_TIMEOUT: "30"
 
   OBSERVABILITY_ENABLED: "true"
   OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy.observability.svc.cluster.local:4318
