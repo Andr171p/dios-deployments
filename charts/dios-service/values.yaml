@@ -47,6 +47,8 @@ ingress:
   className: traefik
   service: ""
   host: ""
+  # Extra Host headers (e.g. node IP) for LAN access without DNS.
+  extraHosts: []
   path: /
   pathType: Prefix
   annotations: {}

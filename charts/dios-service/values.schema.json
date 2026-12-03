@@ -181,6 +181,10 @@
         "className": { "type": "string" },
         "service": { "type": "string" },
         "host": { "type": "string" },
+        "extraHosts": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
         "path": { "type": "string" },
         "pathType": {
           "type": "string",

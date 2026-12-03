@@ -98,6 +98,7 @@ ingress:
   enabled: true
   service: api
   host: media.demo.dios.internal
+  # Do not put the node IP here while Stage already claims 10.1.50.109 on :30080.
   tls:
     enabled: true
     secretName: media-tls
