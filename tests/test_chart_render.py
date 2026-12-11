@@ -50,9 +50,7 @@ def test_stage_media_renders_expected_workloads() -> None:
     ingress = resources["Ingress", "media"]
     assert ingress["spec"]["rules"][0]["host"] == "media.stage.10.1.50.109.sslip.io"
     assert (
-        ingress["metadata"]["annotations"][
-            "traefik.ingress.kubernetes.io/router.entrypoints"
-        ]
+        ingress["metadata"]["annotations"]["traefik.ingress.kubernetes.io/router.entrypoints"]
         == "web"
     )
     assert ("Job", "media-migrate") in resources
@@ -74,11 +72,7 @@ def test_stage_media_renders_expected_workloads() -> None:
     assert migrate["metadata"]["annotations"]["argocd.argoproj.io/hook"] == "Sync"
     assert migrate["metadata"]["annotations"]["argocd.argoproj.io/sync-wave"] == "-1"
 
-    sealed = {
-        name
-        for kind, name in resources
-        if kind == "SealedSecret"
-    }
+    sealed = {name for kind, name in resources if kind == "SealedSecret"}
     assert "media-runtime-secrets" in sealed
     assert "media-storage-secrets" in sealed
     assert "media-migration-secrets" in sealed
