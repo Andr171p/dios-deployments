@@ -43,7 +43,7 @@ def test_stage_media_renders_expected_workloads() -> None:
     assert ("Deployment", "media-worker-storage") in resources
     assert ("Deployment", "media-worker-security") in resources
     assert ("Deployment", "media-worker-processing") in resources
-    assert ("Deployment", "media-worker-transcription") not in resources
+    assert ("Deployment", "media-worker-transcription") in resources
     assert ("Deployment", "media-outbox") in resources
     assert ("Service", "media-api") in resources
     assert ("Ingress", "media") in resources
@@ -61,12 +61,26 @@ def test_stage_media_renders_expected_workloads() -> None:
     assert "checksum/config" in annotations
     assert "checksum/secrets" in annotations
 
+    release = yaml.safe_load((STAGE_MEDIA / "release.yaml").read_text(encoding="utf-8"))
+    api_digest = release["image"]["digest"]
+    transcription_digest = release["images"]["transcription"]["digest"]
+    assert api["spec"]["template"]["spec"]["containers"][0]["image"].endswith(f"@{api_digest}")
+
     security = resources["Deployment", "media-worker-security"]
     security_labels = security["spec"]["template"]["metadata"]["labels"]
     assert security_labels["dios.internal/role"] == "media-ingestion-worker"
 
     core = resources["Deployment", "media-worker-core"]
     assert core["spec"]["template"]["spec"]["containers"][0]["command"][-1] == "core"
+    assert core["spec"]["template"]["spec"]["containers"][0]["image"].endswith(f"@{api_digest}")
+
+    transcription = resources["Deployment", "media-worker-transcription"]
+    assert (
+        transcription["spec"]["template"]["spec"]["containers"][0]["command"][-1] == "transcription"
+    )
+    assert transcription["spec"]["template"]["spec"]["containers"][0]["image"].endswith(
+        f"@{transcription_digest}"
+    )
 
     migrate = resources["Job", "media-migrate"]
     assert migrate["metadata"]["annotations"]["argocd.argoproj.io/hook"] == "Sync"
