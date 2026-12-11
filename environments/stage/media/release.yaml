@@ -1,8 +1,7 @@
 image:
-  digest: "sha256:58395f4a48658345995458c0529ad7906de2b2640e68977246a2536f7ed65f12"
-
+  digest: sha256:ba2ec635650b455240d0944b769cfdbea6cbc5e6194523e5f7031d8148a3ad89
 release:
-  version: "0.1.0"
-  commit: "91aef89a32c88cf8f548f6187a2997ba9bd62471"
-  ciRunId: "46652805157"
-  ciRunAttempt: "1"
+  version: ''
+  commit: 65b6a2a607575847829272066b4183cd50f08d48
+  ciRunId: '48719008673'
+  ciRunAttempt: '1'
