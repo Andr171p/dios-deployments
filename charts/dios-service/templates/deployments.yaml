@@ -1,5 +1,7 @@
 {{- if include "dios-service.hasDigest" . }}
 {{- range $name, $workload := .Values.workloads }}
+{{- $image := include "dios-service.workloadImage" (dict "root" $ "workload" $workload) }}
+{{- if $image }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -48,7 +50,7 @@ spec:
             sizeLimit: 512Mi
       containers:
         - name: {{ $name }}
-          image: {{ include "dios-service.image" $ | quote }}
+          image: {{ $image | quote }}
           imagePullPolicy: {{ $.Values.image.pullPolicy }}
           {{- with $workload.command }}
           command:
@@ -90,5 +92,6 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           {{- end }}
+{{- end }}
 {{- end }}
 {{- end }}

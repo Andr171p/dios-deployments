@@ -36,6 +36,7 @@ class ArtifactPublished:
     ci_run_id: int
     ci_run_attempt: int
     version: str = ""
+    images: dict[str, str] | None = None
 
 
 class RegistryRedirect(urllib.request.HTTPRedirectHandler):
@@ -75,6 +76,23 @@ def promotion_enabled() -> bool:
     return bool(data.get("automatic", True))
 
 
+def parse_images(raw: Any) -> dict[str, str]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise SystemExit("images must be a mapping of name -> {digest}")
+    images: dict[str, str] = {}
+    for name, entry in raw.items():
+        key = str(name)
+        if not isinstance(entry, dict):
+            raise SystemExit(f"images.{key} must be a mapping with digest")
+        digest = str(entry.get("digest") or "")
+        if not DIGEST_RE.fullmatch(digest):
+            raise SystemExit(f"Invalid images.{key}.digest")
+        images[key] = digest
+    return images
+
+
 def parse_payload(raw: str) -> ArtifactPublished:
     payload = json.loads(raw)
     if payload.get("schema_version", 1) != 1:
@@ -93,6 +111,7 @@ def parse_payload(raw: str) -> ArtifactPublished:
         ci_run_id=int(payload["ci_run_id"]),
         ci_run_attempt=int(payload["ci_run_attempt"]),
         version=str(payload.get("version") or ""),
+        images=parse_images(payload.get("images")),
     )
 
 
@@ -150,8 +169,16 @@ def read_release(path: Path) -> dict[str, Any]:
     return data
 
 
-def write_release(path: Path, artifact: ArtifactPublished) -> None:
-    payload = {
+def write_release(path: Path, artifact: ArtifactPublished, *, current: dict[str, Any]) -> None:
+    images = dict(artifact.images or {})
+    if not images:
+        existing = current.get("images") or {}
+        if isinstance(existing, dict):
+            for name, entry in existing.items():
+                if isinstance(entry, dict) and entry.get("digest"):
+                    images[str(name)] = str(entry["digest"])
+
+    payload: dict[str, Any] = {
         "image": {"digest": artifact.digest},
         "release": {
             "version": artifact.version or "",
@@ -160,6 +187,9 @@ def write_release(path: Path, artifact: ArtifactPublished) -> None:
             "ciRunAttempt": str(artifact.ci_run_attempt),
         },
     }
+    if images:
+        payload["images"] = {name: {"digest": digest} for name, digest in sorted(images.items())}
+
     tmp = path.with_suffix(".yaml.tmp")
     tmp.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
     tmp.replace(path)
@@ -185,6 +215,13 @@ def promote(artifact: ArtifactPublished) -> str:
 
     current = read_release(release_path)
     current_digest = (current.get("image") or {}).get("digest") or ""
+    raw_images = current.get("images") if isinstance(current.get("images"), dict) else {}
+    current_images = {
+        str(name): str((entry or {}).get("digest") or "")
+        for name, entry in raw_images.items()
+        if isinstance(entry, dict)
+    }
+    desired_images = dict(artifact.images or {})
 
     def as_int(value: Any, default: int = 0) -> int:
         try:
@@ -195,16 +232,33 @@ def promote(artifact: ArtifactPublished) -> str:
     current_run = as_int((current.get("release") or {}).get("ciRunId"))
     current_attempt = as_int((current.get("release") or {}).get("ciRunAttempt"))
 
-    if current_digest == artifact.digest:
+    images_unchanged = (not desired_images) or all(
+        current_images.get(name) == digest for name, digest in desired_images.items()
+    )
+    if current_digest == artifact.digest and images_unchanged:
         return "No-op: digest already desired"
 
     if (artifact.ci_run_id, artifact.ci_run_attempt) < (current_run, current_attempt):
         raise SystemExit("Refusing stale candidate")
 
     wait_for_workflow_success(artifact)
-    verify_digest(artifact, str(service["imageRepository"]))
-    write_release(release_path, artifact)
-    return f"Promoted {artifact.service} -> {artifact.digest}"
+    image_repository = str(service["imageRepository"])
+    verify_digest(artifact, image_repository)
+    for digest in desired_images.values():
+        verify_digest(
+            ArtifactPublished(
+                service=artifact.service,
+                repository=artifact.repository,
+                digest=digest,
+                source_commit=artifact.source_commit,
+                ci_run_id=artifact.ci_run_id,
+                ci_run_attempt=artifact.ci_run_attempt,
+            ),
+            image_repository,
+        )
+    write_release(release_path, artifact, current=current)
+    extra = f" +{','.join(sorted(desired_images))}" if desired_images else ""
+    return f"Promoted {artifact.service} -> {artifact.digest}{extra}"
 
 
 def main(argv: list[str] | None = None) -> int:

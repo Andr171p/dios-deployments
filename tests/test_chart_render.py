@@ -39,7 +39,11 @@ def test_stage_media_renders_expected_workloads() -> None:
     resources = {(doc["kind"], doc["metadata"]["name"]): doc for doc in helm_template()}
 
     assert ("Deployment", "media-api") in resources
-    assert ("Deployment", "media-worker") in resources
+    assert ("Deployment", "media-worker-core") in resources
+    assert ("Deployment", "media-worker-storage") in resources
+    assert ("Deployment", "media-worker-security") in resources
+    assert ("Deployment", "media-worker-processing") in resources
+    assert ("Deployment", "media-worker-transcription") not in resources
     assert ("Deployment", "media-outbox") in resources
     assert ("Service", "media-api") in resources
     assert ("Ingress", "media") in resources
@@ -59,13 +63,23 @@ def test_stage_media_renders_expected_workloads() -> None:
     assert "checksum/config" in annotations
     assert "checksum/secrets" in annotations
 
-    worker = resources["Deployment", "media-worker"]
-    worker_labels = worker["spec"]["template"]["metadata"]["labels"]
-    assert worker_labels["dios.internal/role"] == "media-ingestion-worker"
+    security = resources["Deployment", "media-worker-security"]
+    security_labels = security["spec"]["template"]["metadata"]["labels"]
+    assert security_labels["dios.internal/role"] == "media-ingestion-worker"
+
+    core = resources["Deployment", "media-worker-core"]
+    assert core["spec"]["template"]["spec"]["containers"][0]["command"][-1] == "core"
 
     migrate = resources["Job", "media-migrate"]
     assert migrate["metadata"]["annotations"]["argocd.argoproj.io/hook"] == "Sync"
     assert migrate["metadata"]["annotations"]["argocd.argoproj.io/sync-wave"] == "-1"
 
-    # Empty sealedSecrets.encryptedData must not render SealedSecret objects yet.
-    assert not any(kind == "SealedSecret" for kind, _ in resources)
+    sealed = {
+        name
+        for kind, name in resources
+        if kind == "SealedSecret"
+    }
+    assert "media-runtime-secrets" in sealed
+    assert "media-storage-secrets" in sealed
+    assert "media-migration-secrets" in sealed
+    assert "media-inference-secrets" in sealed

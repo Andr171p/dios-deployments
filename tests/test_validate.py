@@ -32,7 +32,12 @@ def test_validate_app_stage_media() -> None:
         ROOT / "environments" / "stage" / "media",
         registry,
     )
-    assert any("encryptedData is empty" in item for item in warnings)
+    assert warnings == []
+    values = validate.merged_values(ROOT / "environments" / "stage" / "media")
+    assert "worker-core" in values["workloads"]
+    assert "worker-transcription" in values["workloads"]
+    assert values["workloads"]["worker-transcription"]["imageKey"] == "transcription"
+    assert "media-inference-secrets" in values["sealedSecrets"]
 
 
 def test_artifact_payload_roundtrip() -> None:
@@ -44,7 +49,9 @@ def test_artifact_payload_roundtrip() -> None:
         "source_commit": "b" * 40,
         "ci_run_id": 12,
         "ci_run_attempt": 1,
+        "images": {"transcription": {"digest": "sha256:" + ("c" * 64)}},
     }
     artifact = promote.parse_payload(json.dumps(payload))
     assert artifact.service == "media"
     assert artifact.ci_run_id == 12
+    assert artifact.images == {"transcription": "sha256:" + ("c" * 64)}

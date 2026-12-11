@@ -51,6 +51,16 @@ config:
   OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy.observability.svc.cluster.local:4318
   OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
 
+  # Transcription providers (API keys in media-inference-secrets).
+  AITUNNEL_BASE_URL: https://api.aitunnel.ru/v1
+  TRANSCRIPTION_FAST_MODEL__PROVIDER: aitunnel
+  TRANSCRIPTION_FAST_MODEL__ID: whisper-1
+  TRANSCRIPTION_ACCURATE_MODEL__PROVIDER: yandex_cloud
+  TRANSCRIPTION_ACCURATE_MODEL__ID: general
+  PROCESSING_WORKER_MAX_CONCURRENT_ACTIVITIES: "8"
+  TRANSCRIPTION_WORKER_MAX_CONCURRENT_ACTIVITIES: "4"
+  TRANSCRIPTION_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS: "4"
+
 workloads:
   api:
     replicas: 2
@@ -58,6 +68,7 @@ workloads:
     secrets:
       - media-runtime-secrets
       - media-storage-secrets
+      - media-inference-secrets
     probes:
       startup:
         httpGet:
@@ -78,12 +89,50 @@ workloads:
         periodSeconds: 10
         timeoutSeconds: 3
 
-  worker:
+  # One Temporal queue per pod (media helper is local/e2e only).
+  worker-core:
     replicas: 1
     command:
       - python
       - -m
       - src.bootstrap.workers
+      - core
+    secrets:
+      - media-runtime-secrets
+      - media-storage-secrets
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 768Mi
+
+  worker-storage:
+    replicas: 1
+    command:
+      - python
+      - -m
+      - src.bootstrap.workers
+      - storage
+    secrets:
+      - media-runtime-secrets
+      - media-storage-secrets
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 768Mi
+
+  worker-security:
+    replicas: 1
+    command:
+      - python
+      - -m
+      - src.bootstrap.workers
+      - security
     # Required by dios-infra ClamAV NetworkPolicy ingress selector.
     labels:
       dios.internal/role: media-ingestion-worker
@@ -97,6 +146,44 @@ workloads:
       limits:
         cpu: "1"
         memory: 768Mi
+
+  worker-processing:
+    replicas: 1
+    command:
+      - python
+      - -m
+      - src.bootstrap.workers
+      - processing
+    secrets:
+      - media-runtime-secrets
+      - media-storage-secrets
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 768Mi
+
+  worker-transcription:
+    replicas: 1
+    imageKey: transcription
+    command:
+      - python
+      - -m
+      - src.bootstrap.workers
+      - transcription
+    secrets:
+      - media-runtime-secrets
+      - media-storage-secrets
+      - media-inference-secrets
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: "2"
+        memory: 1536Mi
 
   outbox:
     replicas: 1

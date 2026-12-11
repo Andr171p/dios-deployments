@@ -3,6 +3,10 @@ image:
   digest: ""
   pullPolicy: IfNotPresent
 
+# Optional secondary digests in the same repository (e.g. transcription target).
+# Workloads select via imageKey: transcription
+images: {}
+
 imagePullSecrets:
   - name: ghcr-readonly
 

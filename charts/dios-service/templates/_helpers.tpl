@@ -42,6 +42,29 @@ app.kubernetes.io/component: {{ .component }}
 {{- printf "%s@%s" $repo $digest -}}
 {{- end -}}
 
+{{/*
+Resolve image reference for a workload.
+Optional workload.imageKey selects Values.images.<key>.digest (same repository).
+Empty secondary digests skip that workload at render time.
+*/}}
+{{- define "dios-service.workloadImage" -}}
+{{- $root := .root -}}
+{{- $workload := .workload | default dict -}}
+{{- $repo := required "image.repository is required" $root.Values.image.repository -}}
+{{- $digest := $root.Values.image.digest -}}
+{{- with $workload.imageKey -}}
+  {{- $entry := index ($root.Values.images | default dict) . -}}
+  {{- if and $entry $entry.digest -}}
+    {{- $digest = $entry.digest -}}
+  {{- else -}}
+    {{- $digest = "" -}}
+  {{- end -}}
+{{- end -}}
+{{- if $digest -}}
+{{- printf "%s@%s" $repo $digest -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "dios-service.hasDigest" -}}
 {{- if and .Values.image.digest (ne .Values.image.digest "") -}}true{{- end -}}
 {{- end -}}

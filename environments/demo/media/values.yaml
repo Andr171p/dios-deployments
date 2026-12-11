@@ -40,6 +40,15 @@ config:
   OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy.observability.svc.cluster.local:4318
   OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
 
+  AITUNNEL_BASE_URL: https://api.aitunnel.ru/v1
+  TRANSCRIPTION_FAST_MODEL__PROVIDER: aitunnel
+  TRANSCRIPTION_FAST_MODEL__ID: whisper-1
+  TRANSCRIPTION_ACCURATE_MODEL__PROVIDER: yandex_cloud
+  TRANSCRIPTION_ACCURATE_MODEL__ID: general
+  PROCESSING_WORKER_MAX_CONCURRENT_ACTIVITIES: "4"
+  TRANSCRIPTION_WORKER_MAX_CONCURRENT_ACTIVITIES: "2"
+  TRANSCRIPTION_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS: "2"
+
 workloads:
   api:
     replicas: 1
@@ -47,6 +56,7 @@ workloads:
     secrets:
       - media-runtime-secrets
       - media-storage-secrets
+      - media-inference-secrets
     probes:
       startup:
         httpGet:
@@ -67,17 +77,64 @@ workloads:
         periodSeconds: 10
         timeoutSeconds: 3
 
-  worker:
+  worker-core:
     replicas: 1
     command:
       - python
       - -m
       - src.bootstrap.workers
+      - core
+    secrets:
+      - media-runtime-secrets
+      - media-storage-secrets
+
+  worker-storage:
+    replicas: 1
+    command:
+      - python
+      - -m
+      - src.bootstrap.workers
+      - storage
+    secrets:
+      - media-runtime-secrets
+      - media-storage-secrets
+
+  worker-security:
+    replicas: 1
+    command:
+      - python
+      - -m
+      - src.bootstrap.workers
+      - security
     labels:
       dios.internal/role: media-ingestion-worker
     secrets:
       - media-runtime-secrets
       - media-storage-secrets
+
+  worker-processing:
+    replicas: 1
+    command:
+      - python
+      - -m
+      - src.bootstrap.workers
+      - processing
+    secrets:
+      - media-runtime-secrets
+      - media-storage-secrets
+
+  worker-transcription:
+    replicas: 1
+    imageKey: transcription
+    command:
+      - python
+      - -m
+      - src.bootstrap.workers
+      - transcription
+    secrets:
+      - media-runtime-secrets
+      - media-storage-secrets
+      - media-inference-secrets
 
   outbox:
     replicas: 1
