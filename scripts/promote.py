@@ -215,7 +215,8 @@ def promote(artifact: ArtifactPublished) -> str:
 
     current = read_release(release_path)
     current_digest = (current.get("image") or {}).get("digest") or ""
-    raw_images = current.get("images") if isinstance(current.get("images"), dict) else {}
+    images_value = current.get("images")
+    raw_images: dict[str, Any] = images_value if isinstance(images_value, dict) else {}
     current_images = {
         str(name): str((entry or {}).get("digest") or "")
         for name, entry in raw_images.items()

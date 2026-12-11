@@ -16,8 +16,8 @@ from __future__ import annotations
 import os
 import sys
 
-import boto3
-from botocore.client import Config
+import boto3  # type: ignore[import-untyped]
+from botocore.client import Config  # type: ignore[import-untyped]
 
 BUCKETS = ("dio-stage-data", "dio-demo-data", "dio-prod-data")
 
